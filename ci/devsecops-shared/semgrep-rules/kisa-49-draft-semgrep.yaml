@@ -1,0 +1,966 @@
+rules:
+  # ============================================================
+  # KISA Secure Coding for Semgrep - Draft Pack
+  # Based on KISA/MOIS 2021.11.30 revised secure coding guide (49 items)
+  # Language focus: C/C++, Java, Python
+  # Total: 53 rules / Coverage: 45 of 49 items (O+△), 4 items not covered (manual review)
+  # Note: Pattern matching only. No taint analysis. False positives expected.
+  # See Ref/KISA_49_매핑표.md for detailed mapping.
+  # ============================================================
+
+  # ------------------------------------------------------------
+  # 입력데이터 검증 및 표현
+  # ------------------------------------------------------------
+
+  - id: kisa-c-buffer-overflow-dangerous-functions
+    languages: [c, cpp]
+    severity: ERROR
+    message: "KISA/메모리 버퍼 오버플로우: strcpy/strcat/sprintf/gets 등 위험 함수를 사용했습니다."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "메모리 버퍼 오버플로우"
+      coverage: "high"
+      confidence: "high"
+      technology: ["kisa", "secure-coding", "c", "cpp"]
+    pattern-either:
+      - pattern: strcpy($DST, $SRC)
+      - pattern: strcat($DST, $SRC)
+      - pattern: sprintf($BUF, $FMT, ...)
+      - pattern: vsprintf($BUF, $FMT, ...)
+      - pattern: gets($BUF)
+
+  - id: kisa-c-format-string-injection
+    languages: [c, cpp]
+    severity: ERROR
+    message: "KISA/포맷 스트링 삽입: 사용자 제어 가능 값이 포맷 문자열로 직접 사용될 수 있습니다."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "포맷 스트링 삽입"
+      coverage: "high"
+      confidence: "medium"
+    pattern-either:
+      - pattern: printf($X)
+      - pattern: fprintf($FP, $X)
+      - pattern: syslog($X)
+
+  - id: kisa-c-integer-overflow-risk
+    languages: [c, cpp]
+    severity: WARNING
+    message: "KISA/정수형 오버플로우: 크기 계산 시 곱셈 결과 검증이 필요합니다."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "정수형 오버플로우"
+      coverage: "partial"
+      confidence: "low"
+    patterns:
+      - pattern-either:
+          - pattern: malloc($A * $B)
+          - pattern: realloc($P, $A * $B)
+
+  - id: kisa-java-sqli-string-concat
+    languages: [java]
+    severity: ERROR
+    message: "KISA/SQL 삽입: SQL 문자열 연결이 탐지되었습니다. PreparedStatement 사용을 검토하세요."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "SQL 삽입"
+      coverage: "high"
+      confidence: "medium"
+    pattern-either:
+      - pattern: |
+          $ST.executeQuery("..." + $X + ...)
+      - pattern: |
+          $ST.executeUpdate("..." + $X + ...)
+      - pattern: |
+          $CON.prepareStatement("..." + $X + ...)
+      - pattern: |
+          $EM.createNativeQuery("..." + $X + ...)
+
+  - id: kisa-java-command-injection
+    languages: [java]
+    severity: ERROR
+    message: "KISA/운영체제 명령어 삽입: Runtime.exec 또는 ProcessBuilder에 외부 입력이 연결될 수 있습니다."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "운영체제 명령어 삽입"
+      coverage: "high"
+      confidence: "medium"
+    pattern-either:
+      - pattern: Runtime.getRuntime().exec($CMD)
+      - pattern: new ProcessBuilder($CMD, ...)
+      - pattern: new ProcessBuilder(..., $CMD)
+
+  - id: kisa-python-command-injection-shell-true
+    languages: [python]
+    severity: ERROR
+    message: "KISA/운영체제 명령어 삽입: subprocess에 shell=True 사용은 명령어 삽입 위험이 있습니다."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "운영체제 명령어 삽입"
+      coverage: "high"
+      confidence: "high"
+    pattern-either:
+      - pattern: subprocess.run($CMD, shell=True, ...)
+      - pattern: subprocess.Popen($CMD, shell=True, ...)
+      - pattern: subprocess.call($CMD, shell=True, ...)
+      - pattern: os.system($CMD)
+
+  - id: kisa-java-code-injection-dynamic-eval
+    languages: [java]
+    severity: ERROR
+    message: "KISA/코드 삽입: ScriptEngine.eval, GroovyShell.evaluate 등 동적 코드 실행이 탐지되었습니다. 외부 입력이 전달되는지 확인하세요."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "코드 삽입"
+      coverage: "partial"
+      confidence: "medium"
+    pattern-either:
+      - pattern: $ENGINE.eval($CODE)
+      - pattern: $ENGINE.eval($CODE, ...)
+      - pattern: $SHELL.evaluate($CODE)
+      - pattern: $SHELL.evaluate($CODE, ...)
+      - pattern: MVEL.eval($CODE, ...)
+      - pattern: $PARSER.parseExpression($EXPR)
+
+  - id: kisa-python-code-injection-eval-exec
+    languages: [python]
+    severity: ERROR
+    message: "KISA/코드 삽입: eval/exec/compile 사용이 탐지되었습니다. 외부 입력이 전달되지 않는지 확인하세요."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "코드 삽입"
+      coverage: "partial"
+      confidence: "medium"
+    pattern-either:
+      - pattern: eval($CODE)
+      - pattern: exec($CODE)
+      - pattern: compile($CODE, ...)
+
+  - id: kisa-python-path-traversal-open
+    languages: [python]
+    severity: ERROR
+    message: "KISA/경로 조작 및 자원 삽입: 외부 입력이 파일 경로로 직접 사용될 수 있습니다."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "경로 조작 및 자원 삽입"
+      coverage: "partial"
+      confidence: "medium"
+    pattern-either:
+      - pattern: open($PATH, ...)
+      - pattern: os.open($PATH, ...)
+      - pattern: pathlib.Path($PATH).open(...)
+
+  - id: kisa-java-xxe-factory-misconfig
+    languages: [java]
+    severity: ERROR
+    message: "KISA/부적절한 XML 외부 개체 참조: XML parser 보안 설정이 필요합니다."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "부적절한 XML 외부 개체 참조"
+      coverage: "partial"
+      confidence: "medium"
+    pattern-either:
+      - pattern: DocumentBuilderFactory.newInstance()
+      - pattern: SAXParserFactory.newInstance()
+      - pattern: XMLInputFactory.newFactory()
+
+  - id: kisa-java-xss-response-write
+    languages: [java]
+    severity: WARNING
+    message: "KISA/크로스사이트 스크립트: request 파라미터를 응답에 직접 출력하고 있습니다."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "크로스사이트 스크립트"
+      coverage: "partial"
+      confidence: "medium"
+    patterns:
+      - pattern-inside: |
+          $VAL = request.getParameter(...);
+          ...
+      - pattern-either:
+          - pattern: $OUT.print($VAL);
+          - pattern: $OUT.println($VAL);
+          - pattern: $OUT.write($VAL);
+
+  - id: kisa-python-ssrf-requests
+    languages: [python]
+    severity: WARNING
+    message: "KISA/서버사이드 요청 위조: 외부 입력 URL로 직접 요청을 보내기 전에 allowlist 검증이 필요합니다."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "서버사이드 요청 위조"
+      coverage: "partial"
+      confidence: "medium"
+    pattern-either:
+      - pattern: requests.get($URL, ...)
+      - pattern: requests.post($URL, ...)
+      - pattern: requests.request($M, $URL, ...)
+      - pattern: urllib.request.urlopen($URL, ...)
+
+  - id: kisa-python-open-redirect
+    languages: [python]
+    severity: WARNING
+    message: "KISA/신뢰되지 않은 URL 주소로 자동접속 연결: redirect 대상 검증이 필요합니다."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "신뢰되지 않은 URL 주소로 자동접속 연결"
+      coverage: "partial"
+      confidence: "medium"
+    pattern-either:
+      - pattern: redirect($URL)
+      - pattern: flask.redirect($URL)
+
+  - id: kisa-java-csrf-disabled
+    languages: [java]
+    severity: WARNING
+    message: "KISA/크로스사이트 요청 위조: CSRF 보호 비활성화 여부를 점검하세요."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "크로스사이트 요청 위조"
+      coverage: "partial"
+      confidence: "high"
+    pattern: |
+      http.csrf().disable()
+
+  # ------------------------------------------------------------
+  # 보안기능
+  # ------------------------------------------------------------
+
+  - id: kisa-hardcoded-password-generic
+    languages: [c, cpp, java, python]
+    severity: ERROR
+    message: "KISA/하드코드된 중요정보: 비밀번호 또는 토큰으로 보이는 상수가 코드에 포함되어 있습니다."
+    metadata:
+      kisa_category: "보안기능"
+      kisa_item: "하드코드된 중요정보"
+      coverage: "high"
+      confidence: "medium"
+    patterns:
+      - pattern-either:
+          - pattern: $KEY = "..."
+          - pattern: $KEY = '...'
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: (?i).*(password|passwd|pwd|secret|token|apikey|api_key|private_key|access_key).*
+
+  - id: kisa-java-weak-crypto-md5-sha1-des
+    languages: [java]
+    severity: ERROR
+    message: "KISA/취약한 암호화 알고리즘 사용: MD5, SHA1, DES, RC4 사용을 피하세요."
+    metadata:
+      kisa_category: "보안기능"
+      kisa_item: "취약한 암호화 알고리즘 사용"
+      coverage: "high"
+      confidence: "high"
+    pattern-either:
+      - pattern: MessageDigest.getInstance("MD5")
+      - pattern: MessageDigest.getInstance("SHA1")
+      - pattern: Cipher.getInstance("DES")
+      - pattern: Cipher.getInstance("RC4")
+
+  - id: kisa-python-weak-crypto-md5-sha1
+    languages: [python]
+    severity: ERROR
+    message: "KISA/취약한 암호화 알고리즘 사용: MD5 또는 SHA1 사용을 피하세요."
+    metadata:
+      kisa_category: "보안기능"
+      kisa_item: "취약한 암호화 알고리즘 사용"
+      coverage: "high"
+      confidence: "high"
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+
+  - id: kisa-python-insecure-random
+    languages: [python]
+    severity: ERROR
+    message: "KISA/적절하지 않은 난수값 사용: 보안 목적에는 random 대신 secrets 또는 os.urandom을 사용하세요."
+    metadata:
+      kisa_category: "보안기능"
+      kisa_item: "적절하지 않은 난수값 사용"
+      coverage: "high"
+      confidence: "medium"
+    pattern-either:
+      - pattern: random.random(...)
+      - pattern: random.randint(...)
+      - pattern: random.randrange(...)
+      - pattern: random.choice(...)
+
+  - id: kisa-java-cookie-httponly-missing
+    languages: [java]
+    severity: WARNING
+    message: "KISA/사용자 하드디스크에 저장되는 쿠키를 통한 정보노출: HttpOnly/Secure 속성 확인이 필요합니다."
+    metadata:
+      kisa_category: "보안기능"
+      kisa_item: "사용자 하드디스크에 저장되는 쿠키를 통한 정보노출"
+      coverage: "partial"
+      confidence: "low"
+    pattern: |
+      new Cookie($NAME, $VAL)
+
+  - id: kisa-comment-sensitive-info
+    languages: [c, cpp, java]
+    severity: WARNING
+    message: "KISA/주석문 안에 포함된 시스템 주요정보 가능성: 비밀번호, 계정, 키, 내부 주소 등 노출 여부를 검토하세요."
+    metadata:
+      kisa_category: "보안기능"
+      kisa_item: "주석문 안에 포함된 시스템 주요정보"
+      coverage: "partial"
+      confidence: "low"
+    pattern-regex: '(?mi)^\s*(?!//\s*semgrep)(?!.*\bnosemgrep\b)(//|/\*|\*)[^\n\r]*(password|passwd|pwd|secret|token|credential|id\/pw|api[ _-]?key|access[ _-]?key|private[ _-]?key|계정|비밀번호|암호)'
+
+  - id: kisa-python-comment-sensitive-info
+    languages: [python]
+    severity: WARNING
+    message: "KISA/주석문 안에 포함된 시스템 주요정보 가능성: 비밀번호, 계정, 키, 내부 주소 등 노출 여부를 검토하세요."
+    metadata:
+      kisa_category: "보안기능"
+      kisa_item: "주석문 안에 포함된 시스템 주요정보"
+      coverage: "partial"
+      confidence: "low"
+    pattern-regex: '(?mi)^\s*(?!.*\bnosemgrep\b)#.*(password|passwd|pwd|secret|token|credential|id\/pw|api[ _-]?key|access[ _-]?key|private[ _-]?key|계정|비밀번호|암호)'
+
+  - id: kisa-java-improper-signature-verification
+    languages: [java]
+    severity: ERROR
+    message: "KISA/부적절한 전자서명 확인: 서명 검증 결과를 확인하지 않거나, verify 메소드가 항상 true를 반환하고 있습니다."
+    metadata:
+      kisa_category: "보안기능"
+      kisa_item: "부적절한 전자서명 확인"
+      coverage: "partial"
+      confidence: "medium"
+    pattern-either:
+      - pattern: |
+          Signature $SIG = ...;
+          ...
+          $SIG.verify(...);
+      - pattern: |
+          java.security.Signature $SIG = ...;
+          ...
+          $SIG.verify(...);
+      - pattern: |
+          $XMLSIG.checkSignatureValue(...);
+      - pattern: |
+          public boolean verify(...) {
+            return true;
+          }
+      - pattern: |
+          public boolean verifySignature(...) {
+            return true;
+          }
+
+  - id: kisa-java-invalid-cert-validation
+    languages: [java]
+    severity: ERROR
+    message: "KISA/부적절한 인증서 유효성 검증: TrustManager가 인증서 검증을 생략하거나, HostnameVerifier가 항상 true를 반환하고 있습니다."
+    metadata:
+      kisa_category: "보안기능"
+      kisa_item: "부적절한 인증서 유효성 검증"
+      coverage: "partial"
+      confidence: "medium"
+    pattern-either:
+      - pattern: |
+          public void checkServerTrusted(...) {
+          }
+      - pattern: |
+          public void checkServerTrusted(...) throws $E {
+          }
+      - pattern: |
+          public void checkClientTrusted(...) {
+          }
+      - pattern: |
+          public void checkClientTrusted(...) throws $E {
+          }
+      - pattern: |
+          public boolean verify(String $HOST, SSLSession $SESS) {
+            return true;
+          }
+      - pattern: |
+          HostnameVerifier $V = (hostname, session) -> true;
+      - pattern: |
+          new HostnameVerifier() {
+            public boolean verify(...) {
+              return true;
+            }
+          }
+
+  - id: kisa-java-saltless-password-hash
+    languages: [java]
+    severity: ERROR
+    message: "KISA/솔트 없이 일방향 해쉬함수 사용: 비밀번호 해싱 시 salt 또는 적절한 password hashing 알고리즘 사용이 필요합니다."
+    metadata:
+      kisa_category: "보안기능"
+      kisa_item: "솔트 없이 일방향 해쉬함수 사용"
+      coverage: "partial"
+      confidence: "low"
+    pattern-either:
+      - pattern: MessageDigest.getInstance("SHA-256")
+      - pattern: MessageDigest.getInstance("SHA-512")
+
+  # ------------------------------------------------------------
+  # 시간 및 상태
+  # ------------------------------------------------------------
+
+  - id: kisa-java-infinite-loop
+    languages: [java]
+    severity: WARNING
+    message: "KISA/종료되지 않는 반복문 또는 재귀함수: 종료 조건이 적절한지 확인하세요."
+    metadata:
+      kisa_category: "시간 및 상태"
+      kisa_item: "종료되지 않는 반복문 또는 재귀함수"
+      coverage: "partial"
+      confidence: "medium"
+    pattern-either:
+      - pattern: while (true) { ... }
+      - pattern: for (;;) { ... }
+
+  - id: kisa-python-infinite-loop
+    languages: [python]
+    severity: WARNING
+    message: "KISA/종료되지 않는 반복문 또는 재귀함수: 종료 조건이 적절한지 확인하세요."
+    metadata:
+      kisa_category: "시간 및 상태"
+      kisa_item: "종료되지 않는 반복문 또는 재귀함수"
+      coverage: "partial"
+      confidence: "medium"
+    pattern: |
+      while True:
+        ...
+
+  # ------------------------------------------------------------
+  # 에러처리
+  # ------------------------------------------------------------
+
+  - id: kisa-java-stacktrace-exposure
+    languages: [java]
+    severity: WARNING
+    message: "KISA/오류 메시지 정보노출: stack trace 직접 출력은 내부 정보 노출 위험이 있습니다."
+    metadata:
+      kisa_category: "에러처리"
+      kisa_item: "오류 메시지 정보노출"
+      coverage: "high"
+      confidence: "high"
+    pattern-either:
+      - pattern: $E.printStackTrace()
+      - pattern: System.out.println($E)
+      - pattern: System.err.println($E)
+
+  - id: kisa-python-exception-pass
+    languages: [python]
+    severity: WARNING
+    message: "KISA/오류 상황 대응 부재 또는 부적절한 예외 처리: except 블록에서 pass만 수행하고 있습니다."
+    metadata:
+      kisa_category: "에러처리"
+      kisa_item: "부적절한 예외 처리"
+      coverage: "high"
+      confidence: "high"
+    pattern: |
+      try:
+        ...
+      except ...:
+        pass
+
+  # ------------------------------------------------------------
+  # 코드오류
+  # ------------------------------------------------------------
+
+  - id: kisa-c-null-dereference
+    languages: [c, cpp]
+    severity: WARNING
+    message: "KISA/Null Pointer 역참조: 포인터 사용 전 NULL 검사 필요 여부를 확인하세요."
+    metadata:
+      kisa_category: "코드오류"
+      kisa_item: "Null Pointer 역참조"
+      coverage: "partial"
+      confidence: "low"
+    patterns:
+      - metavariable-regex:
+          metavariable: $ALLOC
+          regex: '^(malloc|calloc)$'
+      - pattern-either:
+          - pattern: |
+              $P = $ALLOC(...);
+              ...
+              *$P = ...;
+          - pattern: |
+              $P = $ALLOC(...);
+              ...
+              $P->$FIELD;
+      - pattern-not: |
+          $P = $ALLOC(...);
+          ...
+          if ($P == NULL) ...
+          ...
+          *$P = ...;
+      - pattern-not: |
+          $P = $ALLOC(...);
+          ...
+          if (NULL == $P) ...
+          ...
+          *$P = ...;
+      - pattern-not: |
+          $P = $ALLOC(...);
+          ...
+          if ($P == NULL) ...
+          ...
+          $P->$FIELD;
+      - pattern-not: |
+          $P = $ALLOC(...);
+          ...
+          if (NULL == $P) ...
+          ...
+          $P->$FIELD;
+
+  - id: kisa-c-use-after-free
+    languages: [c, cpp]
+    severity: ERROR
+    message: "KISA/해제된 자원 사용: free 이후 포인터 사용 가능성이 있습니다."
+    metadata:
+      kisa_category: "코드오류"
+      kisa_item: "해제된 자원 사용"
+      coverage: "partial"
+      confidence: "medium"
+    patterns:
+      - pattern: |
+          free($P);
+          ...
+          $P->$F;
+
+  - id: kisa-c-uninitialized-variable
+    languages: [c, cpp]
+    severity: WARNING
+    message: "KISA/초기화되지 않은 변수 사용 가능성: 선언 후 초기화 여부를 확인하세요."
+    metadata:
+      kisa_category: "코드오류"
+      kisa_item: "초기화되지 않은 변수 사용"
+      coverage: "partial"
+      confidence: "low"
+    patterns:
+      - pattern: |
+          int $X;
+          ...
+          $Y = $X;
+      - pattern-not: |
+          int $X = ...;
+          ...
+          $Y = $X;
+
+  - id: kisa-java-insecure-deserialization
+    languages: [java]
+    severity: ERROR
+    message: "KISA/신뢰할 수 없는 데이터의 역직렬화: ObjectInputStream 사용 시 입력 신뢰성 검증이 필요합니다."
+    metadata:
+      kisa_category: "코드오류"
+      kisa_item: "신뢰할 수 없는 데이터의 역직렬화"
+      coverage: "high"
+      confidence: "high"
+    pattern-either:
+      - pattern: new ObjectInputStream(...)
+      - pattern: $OIS.readObject()
+
+  - id: kisa-python-pickle-loads
+    languages: [python]
+    severity: ERROR
+    message: "KISA/신뢰할 수 없는 데이터의 역직렬화: pickle 로드 시 코드 실행 위험이 있습니다."
+    metadata:
+      kisa_category: "코드오류"
+      kisa_item: "신뢰할 수 없는 데이터의 역직렬화"
+      coverage: "high"
+      confidence: "high"
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+
+  # ------------------------------------------------------------
+  # 캡슐화
+  # ------------------------------------------------------------
+
+  - id: kisa-java-debug-code-left
+    languages: [java]
+    severity: WARNING
+    message: "KISA/제거되지 않고 남은 디버그 코드: 운영 코드에 디버그 출력이 남아있는지 점검하세요."
+    metadata:
+      kisa_category: "캡슐화"
+      kisa_item: "제거되지 않고 남은 디버그 코드"
+      coverage: "high"
+      confidence: "medium"
+    pattern-either:
+      - pattern: System.out.println(...)
+      - pattern: System.err.println(...)
+      - pattern: logger.debug(...)
+
+  - id: kisa-python-debug-code-left
+    languages: [python]
+    severity: WARNING
+    message: "KISA/제거되지 않고 남은 디버그 코드: 운영 코드에 print/pdb가 남아있는지 점검하세요."
+    metadata:
+      kisa_category: "캡슐화"
+      kisa_item: "제거되지 않고 남은 디버그 코드"
+      coverage: "high"
+      confidence: "medium"
+    pattern-either:
+      - pattern: print(...)
+      - pattern: pdb.set_trace()
+
+  - id: kisa-java-private-array-exposed
+    languages: [java]
+    severity: WARNING
+    message: "KISA/Public 메소드부터 반환된 Private 배열: 내부 배열 직접 반환은 캡슐화 위반입니다."
+    metadata:
+      kisa_category: "캡슐화"
+      kisa_item: "Public 메소드부터 반환된 Private 배열"
+      coverage: "partial"
+      confidence: "medium"
+    patterns:
+      - pattern-inside: |
+          class $C {
+            private $T[] $ARR;
+            ...
+          }
+      - pattern: |
+          public $T[] $M(...) {
+            ...
+            return $ARR;
+          }
+
+  # ------------------------------------------------------------
+  # API 오용
+  # ------------------------------------------------------------
+
+  - id: kisa-c-dangerous-api-system
+    languages: [c, cpp]
+    severity: ERROR
+    message: "KISA/취약한 API 사용: system/exec 계열 사용 시 명령 삽입 및 보안 통제 미흡 위험이 있습니다."
+    metadata:
+      kisa_category: "API 오용"
+      kisa_item: "취약한 API 사용"
+      coverage: "high"
+      confidence: "high"
+    patterns:
+      - pattern-either:
+          - pattern: system($CMD)
+          - pattern: execl($PATH, ...)
+          - pattern: execv($PATH, ...)
+      - pattern-not-inside: |
+          int sys_cmd_raw(...) {
+            ...
+          }
+      - pattern-not-inside: |
+          int create_process(...) {
+            ...
+          }
+
+  - id: kisa-java-dns-lookup-security-decision
+    languages: [java]
+    severity: WARNING
+    message: "KISA/DNS lookup에 의존한 보안결정: DNS 결과만으로 인증/인가 결정을 내리지 마세요."
+    metadata:
+      kisa_category: "API 오용"
+      kisa_item: "DNS lookup에 의존한 보안결정"
+      coverage: "partial"
+      confidence: "low"
+    pattern-either:
+      - pattern: InetAddress.getByName($HOST)
+      - pattern: $ADDR.getHostName()
+
+  # ============================================================
+  # 추가 보완 룰
+  # 2021 기준 일부 항목 부분 대응 및 보조 탐지
+  # ============================================================
+
+  # ------------------------------------------------------------
+  # 입력데이터 검증 및 표현 (누락분)
+  # ------------------------------------------------------------
+
+  - id: kisa-java-file-upload-dangerous-extension
+    languages: [java]
+    severity: ERROR
+    message: "KISA/위험한 형식 파일 업로드: 업로드 파일의 확장자 검증 없이 저장하고 있습니다. 허용 확장자 화이트리스트를 적용하세요."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "위험한 형식 파일 업로드"
+      coverage: "partial"
+      confidence: "medium"
+    pattern-either:
+      - pattern: |
+          $FILE.transferTo(...)
+      - pattern: |
+          new FileOutputStream($PATH)
+      - pattern: |
+          Files.copy($INPUT, $TARGET, ...)
+
+  - id: kisa-java-xpath-injection
+    languages: [java]
+    severity: ERROR
+    message: "KISA/XPath 삽입: 외부 입력값이 XPath 쿼리에 직접 결합될 수 있습니다. 파라미터화된 XPath를 사용하세요."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "XPath 삽입"
+      coverage: "partial"
+      confidence: "medium"
+    pattern-either:
+      - pattern: |
+          $XPATH.evaluate("..." + $INPUT + ..., ...)
+      - pattern: |
+          $XPATH.compile("..." + $INPUT + ...)
+
+  - id: kisa-java-ldap-injection
+    languages: [java]
+    severity: ERROR
+    message: "KISA/LDAP 삽입: 외부 입력값이 LDAP 쿼리에 직접 결합될 수 있습니다. 입력값 이스케이프 처리가 필요합니다."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "LDAP 삽입"
+      coverage: "partial"
+      confidence: "medium"
+    pattern-either:
+      - pattern: |
+          $CTX.search($BASE, "..." + $INPUT + ..., ...)
+      - pattern: |
+          new SearchControls("..." + $INPUT + ..., ...)
+
+  - id: kisa-java-http-response-splitting
+    languages: [java]
+    severity: ERROR
+    message: "KISA/HTTP 응답분할: 외부 입력값이 HTTP 헤더에 직접 삽입될 수 있습니다. 개행문자(CRLF) 필터링이 필요합니다."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "HTTP 응답분할"
+      coverage: "partial"
+      confidence: "medium"
+    pattern-either:
+      - pattern: |
+          $RESP.setHeader($NAME, $INPUT)
+      - pattern: |
+          $RESP.addHeader($NAME, $INPUT)
+      - pattern: |
+          $RESP.addCookie(new Cookie($NAME, $INPUT))
+
+  - id: kisa-java-untrusted-input-security-decision
+    languages: [java]
+    severity: WARNING
+    message: "KISA/보안기능 결정에 사용되는 부적절한 입력값: 쿠키, 히든필드, 환경변수 등 외부 입력을 보안 결정에 사용하지 마세요."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "보안기능 결정에 사용되는 부적절한 입력값"
+      coverage: "partial"
+      confidence: "low"
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $VAL = request.getParameter(...);
+              ...
+              if ($VAL.equals("admin")) { ... }
+          - pattern: |
+              $VAL = $REQ.getHeader(...);
+              ...
+              if ($VAL.equals("admin")) { ... }
+          - pattern: |
+              $COOKIE = $REQ.getCookies();
+              ...
+              if ($ROLE.equals("admin")) { ... }
+
+  - id: kisa-java-xquery-injection
+    languages: [java]
+    severity: ERROR
+    message: "KISA/XQuery 삽입: 외부 입력값이 XQuery 표현식에 직접 결합될 수 있습니다."
+    metadata:
+      kisa_category: "입력데이터 검증 및 표현"
+      kisa_item: "XQuery 삽입"
+      coverage: "partial"
+      confidence: "medium"
+    pattern-either:
+      - pattern: |
+          $XQ.execute("..." + $INPUT + ...)
+      - pattern: |
+          $XQ.setXQuery("..." + $INPUT + ...)
+
+  # ------------------------------------------------------------
+  # 보안기능 (누락분)
+  # ------------------------------------------------------------
+
+  - id: kisa-java-insufficient-key-length
+    languages: [java]
+    severity: ERROR
+    message: "KISA/충분하지 않은 키 길이 사용: RSA는 2048비트 이상, AES는 128비트 이상을 사용하세요."
+    metadata:
+      kisa_category: "보안기능"
+      kisa_item: "충분하지 않은 키 길이 사용"
+      coverage: "partial"
+      confidence: "medium"
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $KG.initialize(512)
+          - pattern: |
+              $KG.initialize(768)
+          - pattern: |
+              $KG.initialize(1024)
+          - pattern: |
+              KeyPairGenerator.getInstance("RSA")
+
+  - id: kisa-java-cleartext-transmission
+    languages: [java]
+    severity: ERROR
+    message: "KISA/암호화되지 않은 중요정보 전송: 중요정보를 HTTP(평문)로 전송하고 있습니다. HTTPS를 사용하세요."
+    metadata:
+      kisa_category: "보안기능"
+      kisa_item: "암호화되지 않은 중요정보"
+      coverage: "partial"
+      confidence: "medium"
+    pattern-either:
+      - pattern: new URL("http://...")
+      - pattern: |
+          HttpURLConnection $CON = (HttpURLConnection) $URL.openConnection();
+
+  - id: kisa-java-weak-password-policy
+    languages: [java]
+    severity: WARNING
+    message: "KISA/취약한 비밀번호 허용: 비밀번호 길이/복잡도 검증 로직이 없거나 부적절합니다. 최소 8자 이상, 영문/숫자/특수문자 조합을 적용하세요."
+    metadata:
+      kisa_category: "보안기능"
+      kisa_item: "취약한 비밀번호 허용"
+      coverage: "partial"
+      confidence: "low"
+    patterns:
+      - pattern-either:
+          - pattern: |
+              if ($PWD.length() >= 4) { ... }
+          - pattern: |
+              if ($PWD.length() > 3) { ... }
+          - pattern: |
+              if ($PWD.length() >= 6) { ... }
+          - pattern: |
+              if ($PWD.length() > 5) { ... }
+
+  - id: kisa-java-session-fixation
+    languages: [java]
+    severity: ERROR
+    message: "KISA/세션 고정: 인증 성공 후 기존 세션을 무효화하고 새 세션 ID를 발급해야 합니다. request.getSession(true) 또는 session.invalidate() 호출을 확인하세요."
+    metadata:
+      kisa_category: "보안기능"
+      kisa_item: "세션 고정"
+      coverage: "partial"
+      confidence: "low"
+    patterns:
+      - pattern-inside: |
+          if (...) {
+            ...
+          }
+      - pattern: |
+          $SESSION.setAttribute("user", ...)
+      - pattern-not-inside: |
+          $SESSION.invalidate();
+          ...
+
+  - id: kisa-c-file-permission
+    languages: [c, cpp]
+    severity: WARNING
+    message: "KISA/중요한 자원에 대한 잘못된 권한설정: 파일 생성 시 과도한 권한(0777, 0666)을 부여하고 있습니다."
+    metadata:
+      kisa_category: "보안기능"
+      kisa_item: "중요한 자원에 대한 잘못된 권한설정"
+      coverage: "high"
+      confidence: "high"
+    pattern-either:
+      - pattern: chmod($PATH, 0777)
+      - pattern: chmod($PATH, 0666)
+      - pattern: chmod($PATH, 0776)
+      - pattern: open($PATH, $FLAGS, 0777)
+      - pattern: open($PATH, $FLAGS, 0666)
+      - pattern: fchmod($FD, 0777)
+      - pattern: fchmod($FD, 0666)
+
+  # ------------------------------------------------------------
+  # 시간 및 상태 (누락분)
+  # ------------------------------------------------------------
+
+  - id: kisa-c-toctou-race-condition
+    languages: [c, cpp]
+    severity: WARNING
+    message: "KISA/경쟁조건 TOCTOU: 파일 존재 확인(access/stat) 후 사용(open) 사이에 경쟁 조건이 발생할 수 있습니다."
+    metadata:
+      kisa_category: "시간 및 상태"
+      kisa_item: "경쟁조건: 검사시점과 사용시점(TOCTOU)"
+      coverage: "partial"
+      confidence: "medium"
+    patterns:
+      - pattern-either:
+          - pattern: |
+              access($PATH, ...);
+              ...
+              open($PATH, ...);
+          - pattern: |
+              stat($PATH, ...);
+              ...
+              open($PATH, ...);
+
+  # ------------------------------------------------------------
+  # 에러처리 (누락분)
+  # ------------------------------------------------------------
+
+  - id: kisa-c-unchecked-return-value
+    languages: [c, cpp]
+    severity: WARNING
+    message: "KISA/오류상황 대응 부재: 함수 반환값을 확인하지 않고 있습니다. malloc, fopen, read 등의 반환값을 반드시 검사하세요."
+    metadata:
+      kisa_category: "에러처리"
+      kisa_item: "오류상황 대응 부재"
+      coverage: "partial"
+      confidence: "low"
+    pattern-either:
+      - pattern: |
+          $P = malloc(...);
+          *$P = ...;
+      - pattern: |
+          $FP = fopen(...);
+          fread(..., $FP);
+      - pattern: |
+          $FP = fopen(...);
+          fwrite(..., $FP);
+
+  # ------------------------------------------------------------
+  # 캡슐화 (누락분)
+  # ------------------------------------------------------------
+
+  - id: kisa-java-system-info-exposure
+    languages: [java]
+    severity: WARNING
+    message: "KISA/시스템 데이터 정보노출: 시스템 내부 정보(IP, 경로, OS 정보 등)가 사용자에게 노출될 수 있습니다."
+    metadata:
+      kisa_category: "캡슐화"
+      kisa_item: "시스템 데이터 정보노출"
+      coverage: "partial"
+      confidence: "medium"
+    pattern-either:
+      - pattern: |
+          $OUT.print(System.getProperty("os.name"))
+      - pattern: |
+          $OUT.print(System.getProperty("user.dir"))
+      - pattern: |
+          $OUT.print(System.getProperty("java.version"))
+      - pattern: |
+          $RESP.getWriter().print(System.getenv(...))
+      - pattern: |
+          $OUT.print(InetAddress.getLocalHost().getHostAddress())
+
+  - id: kisa-java-public-data-to-private-array
+    languages: [java]
+    severity: WARNING
+    message: "KISA/Private 배열에 Public 데이터 할당: 외부에서 전달받은 배열을 내부 필드에 직접 할당하면 캡슐화가 깨집니다. 방어적 복사(clone, Arrays.copyOf)를 사용하세요."
+    metadata:
+      kisa_category: "캡슐화"
+      kisa_item: "Private 배열에 Public 데이터 할당"
+      coverage: "partial"
+      confidence: "medium"
+    patterns:
+      - pattern-inside: |
+          class $C {
+            private $T[] $ARR;
+            ...
+          }
+      - pattern: |
+          public void $M($T[] $PARAM) {
+            ...
+            this.$ARR = $PARAM;
+          }

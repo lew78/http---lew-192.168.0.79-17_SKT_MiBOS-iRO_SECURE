@@ -1,0 +1,16 @@
+// DevSecOps 파이프라인 래퍼
+// 파이프라인 로직: devsecops-shared/vars/devsecopsPipeline.groovy
+// Git URL / Credentials / Branch 는 Jenkins Job 설정에서 관리
+
+@Library('devsecops') _
+
+devsecopsPipeline(
+    projectName:     'arbiter',
+    toolchainDir:    '/usr/local/arm/aau_curl_toolchain/ttl-uclibc-aau',
+    toolchainPrefix: 'arm-buildroot-linux-uclibcgnueabi-',
+    sysrootPath:     '/usr/local/arm/aau_curl_toolchain/ttl-uclibc-aau/arm-buildroot-linux-uclibcgnueabi/sysroot',
+    buildCmd:        'make TOOLCHAIN_PATH=${TOOLCHAIN_DIR} -j$(nproc)',
+    binaryPath:      'bin/arbiter',
+    dtrackProject:   'arbiter',
+    dtrackVersion:   '1.0'
+)

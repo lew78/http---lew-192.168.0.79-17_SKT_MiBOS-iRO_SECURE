@@ -1,0 +1,184 @@
+{
+    // ========================================================================
+    //  SK 중계기 DevSecOps — Semgrep 실행 Task 템플릿
+    // ------------------------------------------------------------------------
+    //  설치 위치: <프로젝트_루트>/.vscode/tasks.json
+    //  사용 방법:
+    //    - Ctrl+Shift+B  : 기본 Task(Scan All) 실행
+    //    - Ctrl+Shift+P → "Tasks: Run Task" : 개별 Task 선택 실행
+    //  결과: TERMINAL 패널과 "문제(PROBLEMS)" 탭에 자동 표시
+    //  전제: WSL Ubuntu 22.04 에 semgrep CLI 설치 완료 (매뉴얼 1.5절)
+    // ========================================================================
+    "version": "2.0.0",
+    "tasks": [
+        // --------------------------------------------------------------------
+        //  1) Scan All — 전체 프로젝트 KISA 룰 스캔 (기본 빌드 Task)
+        // --------------------------------------------------------------------
+        {
+            "label": "Semgrep: Scan All (KISA)",
+            "type": "shell",
+            "command": "semgrep",
+            "args": [
+                "scan",
+                "--config", "ci/devsecops-shared/semgrep-rules/kisa-49-draft-semgrep.yaml",
+                "--severity", "ERROR",
+                "--severity", "WARNING",
+                "--emacs",
+                "--disable-version-check",
+                "--metrics=off",
+                "."
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "group": { "kind": "build", "isDefault": true },
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared",
+                "showReuseMessage": false,
+                "clear": true
+            },
+            "problemMatcher": {
+                "owner": "semgrep",
+                "source": "semgrep",
+                "fileLocation": ["relative", "${workspaceFolder}"],
+                "pattern": {
+                    "regexp": "^(.+?):(\\d+):(\\d+):\\s*([A-Za-z]+)\\(([^)]+)\\)\\s*(.*)$",
+                    "file": 1,
+                    "line": 2,
+                    "column": 3,
+                    "severity": 4,
+                    "code": 5,
+                    "message": 6
+                }
+            }
+        },
+
+        // --------------------------------------------------------------------
+        //  2) Scan Current File — 현재 열린 파일만 스캔 (빠른 반복용)
+        // --------------------------------------------------------------------
+        {
+            "label": "Semgrep: Scan Current File",
+            "type": "shell",
+            "command": "semgrep",
+            "args": [
+                "scan",
+                "--config", "ci/devsecops-shared/semgrep-rules/kisa-49-draft-semgrep.yaml",
+                "--severity", "ERROR",
+                "--severity", "WARNING",
+                "--emacs",
+                "--disable-version-check",
+                "--metrics=off",
+                "${file}"
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared",
+                "showReuseMessage": false,
+                "clear": true
+            },
+            "problemMatcher": {
+                "owner": "semgrep",
+                "source": "semgrep",
+                "fileLocation": "absolute",
+                "pattern": {
+                    "regexp": "^(.+?):(\\d+):(\\d+):\\s*([A-Za-z]+)\\(([^)]+)\\)\\s*(.*)$",
+                    "file": 1,
+                    "line": 2,
+                    "column": 3,
+                    "severity": 4,
+                    "code": 5,
+                    "message": 6
+                }
+            }
+        },
+
+        // --------------------------------------------------------------------
+        //  3) Scan High Only — CVSS High 이상(ERROR)만 추려보기 (릴리스 직전용)
+        // --------------------------------------------------------------------
+        {
+            "label": "Semgrep: Scan High Only",
+            "type": "shell",
+            "command": "semgrep",
+            "args": [
+                "scan",
+                "--config", "ci/devsecops-shared/semgrep-rules/kisa-49-draft-semgrep.yaml",
+                "--severity", "ERROR",
+                "--emacs",
+                "--disable-version-check",
+                "--metrics=off",
+                "."
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared",
+                "showReuseMessage": false,
+                "clear": true
+            },
+            "problemMatcher": {
+                "owner": "semgrep",
+                "source": "semgrep",
+                "fileLocation": ["relative", "${workspaceFolder}"],
+                "pattern": {
+                    "regexp": "^(.+?):(\\d+):(\\d+):\\s*([A-Za-z]+)\\(([^)]+)\\)\\s*(.*)$",
+                    "file": 1,
+                    "line": 2,
+                    "column": 3,
+                    "severity": 4,
+                    "code": 5,
+                    "message": 6
+                }
+            }
+        },
+
+        // --------------------------------------------------------------------
+        //  4) Scan with Auto + KISA — Semgrep Registry auto 룰셋과 함께 통합 스캔
+        //     첫 실행 시 Registry 룰 다운로드로 시간이 조금 걸림
+        // --------------------------------------------------------------------
+        {
+            "label": "Semgrep: Scan with Auto + KISA",
+            "type": "shell",
+            "command": "semgrep",
+            "args": [
+                "scan",
+                "--config", "auto",
+                "--config", "ci/devsecops-shared/semgrep-rules/kisa-49-draft-semgrep.yaml",
+                "--severity", "ERROR",
+                "--severity", "WARNING",
+                "--emacs",
+                "--disable-version-check",
+                "--metrics=off",
+                "."
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared",
+                "showReuseMessage": false,
+                "clear": true
+            },
+            "problemMatcher": {
+                "owner": "semgrep",
+                "source": "semgrep",
+                "fileLocation": ["relative", "${workspaceFolder}"],
+                "pattern": {
+                    "regexp": "^(.+?):(\\d+):(\\d+):\\s*([A-Za-z]+)\\(([^)]+)\\)\\s*(.*)$",
+                    "file": 1,
+                    "line": 2,
+                    "column": 3,
+                    "severity": 4,
+                    "code": 5,
+                    "message": 6
+                }
+            }
+        }
+    ]
+}
